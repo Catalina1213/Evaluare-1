@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Joc cu animație Canvas - Bouncing Smileys</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 20px;
+      background: #111;
+      font-family: Arial, sans-serif;
+      color: #eee;
+    }
+    header {
+      text-align: center;
+      margin-bottom: 20px;
+    }
+    canvas {
+      border: 3px solid #0f0;
+      border-radius: 12px;
+      box-shadow: 0 0 30px rgba(0,255,0,0.4);
+      /* Filtre CSS animate pe canvas */
+      transition: filter 1.5s ease;
+    }
+    canvas:hover {
+      filter: brightness(1.2) contrast(1.15) drop-shadow(0 0 15px #0f0);
+    }
+    button {
+      margin: 10px;
+      padding: 10px 20px;
+      font-size: 1.1rem;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Joc cu efecte de animație – Bouncing Smileys 😄</h1>
+  <p>Click pe canvas pentru a adăuga mai mulți zâmbăreți! Folosește rotița mouse pentru zoom.</p>
+  <button onclick="addSmiley()">Adaugă un zâmbăreț</button>
+  <button onclick="toggleRainbow()">Rainbow ON/OFF</button>
+</header>
+
+<canvas id="canvas" width="900" height="600"></canvas>
+
+<script>
+// ==================== CODUL PRINCIPAL ====================
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+let smileys = [];
+let rainbowMode = false;
+let time = 0;
+
+// Imagine simplă (emoji ca imagine externă – exemplu)
+const emojiImg = new Image();
+emojiImg.src = 'https://emojiapi.dev/api/v1/grinning/512.png'; // sau folosește local: './smiley.png'
+
+// Clasa Smiley
+class Smiley {
+  constructor() {
+    this.x = Math.random() * (canvas.width - 80) + 40;
+    this.y = Math.random() * (canvas.height - 80) + 40;
+    this.radius = 30 + Math.random() * 20;
+    this.vx = (Math.random() - 0.5) * 8;
+    this.vy = (Math.random() - 0.5) * 8;
+    this.color = `hsl(${Math.random()*360}, 90%, 60%)`;
+    this.trail = []; // pentru urmă
+    this.trailLength = 12;
+  }
+
+  update() {
+    this.x += this.vx;
+    this.y += this.vy;
+
+    // Lovire margini + efect rebound + schimb culoare
+    if (this.x - this.radius < 0 || this.x + this.radius > canvas.width) {
+      this.vx *= -1;
+      this.color = `hsl(${Math.random()*360}, 90%, 60%)`;
+    }
+    if (this.y - this.radius < 0 || this.y + this.radius > canvas.height) {
+      this.vy *= -1;
+      this.color = `hsl(${Math.random()*360}, 90%, 60%)`;
+    }
+
+    // Urmă (trail)
+    this.trail.push({x: this.x, y: this.y});
+    if (this.trail.length > this.trailLength) this.trail.shift();
+  }
+
+  draw() {
+    // Desenăm urmă cu alpha descrescător
+    for (let i = 0; i < this.trail.length; i++) {
+      const alpha = (i + 1) / this.trail.length;
+      ctx.beginPath();
+      ctx.arc(this.trail[i].x, this.trail[i].y, this.radius * (0.4 + alpha*0.6), 0, Math.PI*2);
+      ctx.fillStyle = this.color.replace('60%', '60%').replace(')', `, ${alpha*0.4})`);
+      ctx.fill();
+    }
+
+    // Smiley principal
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    
+    // Transformare + rotație ușoară
+    const rot = Math.sin(time * 0.005 + this.x*0.01) * 0.3;
+    ctx.rotate(rot);
+
+    // Umbră / efect glow
+    ctx.shadowColor = this.color;
+    ctx.shadowBlur = 25;
+
+    ctx.beginPath();
+    ctx.arc(0, 0, this.radius, 0, Math.PI*2);
+    ctx.fillStyle = this.color;
+    ctx.fill();
+
+    // Ochii
+    ctx.fillStyle = 'white';
+    ctx.beginPath();
+    ctx.arc(-this.radius*0.35, -this.radius*0.25, this.radius*0.18, 0, Math.PI*2);
+    ctx.arc( this.radius*0.35, -this.radius*0.25, this.radius*0.18, 0, Math.PI*2);
+    ctx.fill();
+
+    // Gura
+    ctx.strokeStyle = 'white';
+    ctx.lineWidth = this.radius*0.12;
+    ctx.beginPath();
+    ctx.arc(0, this.radius*0.15, this.radius*0.5, 0.2, Math.PI - 0.2);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+}
+
+// Funcție de inițializare
+function init() {
+  for (let i = 0; i < 6; i++) {
+    smileys.push(new Smiley());
+  }
+}
+
+// Bucla principală de animație – requestAnimationFrame
+function animate() {
+  time++;
+
+  // Efect fade trail (nu ștergem complet)
+  ctx.fillStyle = 'rgba(0,0,0,0.08)';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Dacă rainbow mode activ
+  if (rainbowMode) {
+    const hue = (time * 0.5) % 360;
+    canvas.style.filter = `hue-rotate(${hue}deg) saturate(1.6)`;
+  }
+
+  smileys.forEach(s => {
+    s.update();
+    s.draw();
+  });
+
+  requestAnimationFrame(animate);
+}
+
+// Eveniment click → adăugare smiley
+canvas.addEventListener('click', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+
+  const s = new Smiley();
+  s.x = mx;
+  s.y = my;
+  smileys.push(s);
+});
+
+// Zoom cu rotița (transform scale)
+let scale = 1;
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  scale += e.deltaY * -0.001;
+  scale = Math.min(Math.max(0.5, scale), 2.5);
+  canvas.style.transform = `scale(${scale})`;
+});
+
+// Rainbow toggle cu setTimeout pentru efect periodic
+function toggleRainbow() {
+  rainbowMode = !rainbowMode;
+  if (rainbowMode) {
+    setTimeout(() => {
+      if (rainbowMode) alert("Rainbow mode activ! Culorile dansează! 🌈");
+    }, 1200);
+  } else {
+    canvas.style.filter = 'none';
+  }
+}
+
+// Funcție simplă pentru a adăuga smiley random
+function addSmiley() {
+  smileys.push(new Smiley());
+}
+
+// Pornim jocul
+init();
+animate();
+
+</script>
+
+</body>
+</html>
